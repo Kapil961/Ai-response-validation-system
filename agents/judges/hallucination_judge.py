@@ -43,11 +43,48 @@ class HallucinationJudge:
 
     def tokenize(self, text: str) -> set:
         words = re.findall(r"\b[a-zA-Z0-9]+\b", text.lower())
+
         return {
             word for word in words
             if word not in self.stop_words
         }
 
+    def find_unsupported_named_entities(
+        self,
+        claim: str,
+        source_document: str,
+    ) -> list:
+        """
+        Identify unmatched multiword capitalized name candidates.
+
+        This is a rule-based heuristic, not a full named-entity
+        recognition system.
+        """
+
+        candidates = re.findall(
+            r"\b[A-Z][a-z]+(?:\s+[A-Z][a-z]+)+\b",
+            claim
+        )
+
+        source_lower = source_document.casefold()
+        unsupported_entities = []
+
+        for candidate in candidates:
+            words = candidate.split()
+
+            # Avoid treating sentence-initial gerunds as names.
+            if words[0].casefold().endswith("ing"):
+                continue
+
+            normalized = candidate.casefold().strip()
+
+            if not re.search(
+                r"\b" + re.escape(normalized) + r"\b",
+                source_lower
+            ):
+                unsupported_entities.append(candidate)
+
+        return list(dict.fromkeys(unsupported_entities))
 
     def split_sentences(self, text: str) -> list:
         if not text or not text.strip():
@@ -83,7 +120,6 @@ class HallucinationJudge:
             and not sentence.strip().endswith(":")
         ]
 
-
     def has_negation(self, text: str) -> bool:
         return bool(
             re.search(r"\b(not|never|no)\b", text.lower())
@@ -94,6 +130,7 @@ class HallucinationJudge:
         claim: str,
         source_document: str,
     ) -> bool:
+
         claim_negated = self.has_negation(claim)
 
         ignored_words = {
@@ -103,6 +140,7 @@ class HallucinationJudge:
 
         def normalize(text):
             terms = self.tokenize(text) - ignored_words
+
             return {
                 word[:-1]
                 if word.endswith("s") and len(word) > 4
@@ -142,6 +180,7 @@ class HallucinationJudge:
         claim: str,
         evidence: str,
     ) -> tuple:
+
         claim_words = self.tokenize(claim)
         evidence_words = self.tokenize(evidence)
 
@@ -161,6 +200,7 @@ class HallucinationJudge:
         claim: str,
         evidence_sentences: list,
     ) -> Optional[float]:
+
         if self.embedding_model is None or not evidence_sentences:
             return None
 
@@ -184,13 +224,19 @@ class HallucinationJudge:
         except Exception:
             return None
 
-
-
     def evaluate_claim(
         self,
         claim: str,
         source_document: str,
     ) -> dict:
+
+        unsupported_entities = (
+            self.find_unsupported_named_entities(
+                claim,
+                source_document
+            )
+        )
+
         if self.is_direct_contradiction(claim, source_document):
             return {
                 "claim": claim,
@@ -199,6 +245,7 @@ class HallucinationJudge:
                 "matched_evidence": None,
                 "lexical_score": 0.0,
                 "semantic_score": None,
+                "unsupported_named_entities": unsupported_entities,
                 "matched_evidence_terms": []
             }
 
@@ -212,9 +259,12 @@ class HallucinationJudge:
                 "matched_evidence": None,
                 "lexical_score": 0.0,
                 "semantic_score": None,
+                "unsupported_named_entities": unsupported_entities,
                 "matched_evidence_terms": []
             }
 
+        # Build evidence candidates from complete sentences
+        # and individual clauses.
         evidence_candidates = []
 
         for sentence in source_sentences:
@@ -255,6 +305,7 @@ class HallucinationJudge:
                     self.lexical_weight * lexical_score
                     + self.semantic_weight * semantic_score
                 ) / total_weight
+
             else:
                 support_score = lexical_score
 
@@ -270,10 +321,16 @@ class HallucinationJudge:
                 best_semantic_score >= self.semantic_threshold * 100
                 and best_support_score >= self.support_threshold * 100
             )
+
         else:
             supported = (
                 best_support_score >= self.support_threshold * 100
             )
+
+        # An unmatched named-entity candidate prevents
+        # automatic classification as supported.
+        if unsupported_entities:
+            supported = False
 
         return {
             "claim": claim,
@@ -290,15 +347,16 @@ class HallucinationJudge:
                 if best_semantic_score is not None
                 else None
             ),
+            "unsupported_named_entities": unsupported_entities,
             "matched_evidence_terms": best_matched_words
         }
-
 
     def evaluate(
         self,
         response: str,
         source_document: Optional[str] = None,
     ) -> dict:
+
         if not source_document or not source_document.strip():
             return {
                 "judge_name": "Hallucination Detection Agent",
@@ -369,7 +427,8 @@ class HallucinationJudge:
                 "This judge evaluates individual response claims "
                 "against source sentences using lexical evidence "
                 "matching and, when available, semantic similarity. "
-                "It also applies a rule-based direct-negation check. "
+                "It also applies rule-based direct-negation and "
+                "unsupported multiword named-entity checks. "
                 "These automated checks cannot guarantee factual "
                 "verification or detect every contradiction."
             ),
