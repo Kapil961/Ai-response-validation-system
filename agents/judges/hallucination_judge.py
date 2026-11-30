@@ -1,5 +1,6 @@
 
 import re
+
 from typing import Optional
 
 import numpy as np
@@ -60,7 +61,6 @@ class HallucinationJudge:
         This is a rule-based heuristic, not a full named-entity
         recognition system.
         """
-
         candidates = re.findall(
             r"\b[A-Z][a-z]+(?:\s+[A-Z][a-z]+)+\b",
             claim
@@ -85,6 +85,63 @@ class HallucinationJudge:
                 unsupported_entities.append(candidate)
 
         return list(dict.fromkeys(unsupported_entities))
+
+
+    def find_unsupported_numeric_details(
+        self,
+        claim: str,
+        source_document: str,
+    ) -> list:
+        """
+        Identify numeric details in a claim that are absent
+        from the supplied source document.
+
+        Supports normalization of common number words.
+        This remains a rule-based heuristic.
+        """
+        number_words = {
+            "zero": "0",
+            "one": "1",
+            "two": "2",
+            "three": "3",
+            "four": "4",
+            "five": "5",
+            "six": "6",
+            "seven": "7",
+            "eight": "8",
+            "nine": "9",
+            "ten": "10",
+        }
+
+        def extract_numbers(text):
+            digit_numbers = re.findall(
+                r"\b\d[\d,]*(?:\.\d+)?\b",
+                text
+            )
+
+            word_numbers = re.findall(
+                r"\b(?:zero|one|two|three|four|five|six|"
+                r"seven|eight|nine|ten)\b",
+                text.lower()
+            )
+
+            normalized = {
+                number.replace(",", "")
+                for number in digit_numbers
+            }
+
+            normalized.update(
+                number_words[word]
+                for word in word_numbers
+            )
+
+            return normalized
+
+        claim_numbers = extract_numbers(claim)
+        source_numbers = extract_numbers(source_document)
+
+        return sorted(claim_numbers - source_numbers)
+
 
     def split_sentences(self, text: str) -> list:
         if not text or not text.strip():
@@ -237,6 +294,13 @@ class HallucinationJudge:
             )
         )
 
+        unsupported_numeric_details = (
+            self.find_unsupported_numeric_details(
+                claim,
+                source_document
+            )
+        )
+
         if self.is_direct_contradiction(claim, source_document):
             return {
                 "claim": claim,
@@ -246,6 +310,7 @@ class HallucinationJudge:
                 "lexical_score": 0.0,
                 "semantic_score": None,
                 "unsupported_named_entities": unsupported_entities,
+                "unsupported_numeric_details": unsupported_numeric_details,
                 "matched_evidence_terms": []
             }
 
@@ -260,6 +325,7 @@ class HallucinationJudge:
                 "lexical_score": 0.0,
                 "semantic_score": None,
                 "unsupported_named_entities": unsupported_entities,
+                "unsupported_numeric_details": unsupported_numeric_details,
                 "matched_evidence_terms": []
             }
 
@@ -327,9 +393,12 @@ class HallucinationJudge:
                 best_support_score >= self.support_threshold * 100
             )
 
-        # An unmatched named-entity candidate prevents
-        # automatic classification as supported.
+        # An unmatched named entity prevents automatic support.
         if unsupported_entities:
+            supported = False
+
+        # An unmatched numeric detail prevents automatic support.
+        if unsupported_numeric_details:
             supported = False
 
         return {
@@ -348,6 +417,7 @@ class HallucinationJudge:
                 else None
             ),
             "unsupported_named_entities": unsupported_entities,
+            "unsupported_numeric_details": unsupported_numeric_details,
             "matched_evidence_terms": best_matched_words
         }
 
@@ -427,9 +497,9 @@ class HallucinationJudge:
                 "This judge evaluates individual response claims "
                 "against source sentences using lexical evidence "
                 "matching and, when available, semantic similarity. "
-                "It also applies rule-based direct-negation and "
-                "unsupported multiword named-entity checks. "
-                "These automated checks cannot guarantee factual "
+                "It also applies rule-based direct-negation, unsupported "
+                "multiword named-entity, and unsupported numerical-detail "
+                "checks. These automated checks cannot guarantee factual "
                 "verification or detect every contradiction."
             ),
             "claims": claims

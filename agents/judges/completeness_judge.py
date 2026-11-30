@@ -31,7 +31,8 @@ class CompletenessJudge:
             "it", "its", "this", "that", "these", "those",
             "he", "she", "they", "we", "you", "i",
             "be", "been", "being", "was", "were",
-            "has", "have", "had", "your", "my"
+            "has", "have", "had", "your", "my",
+            "who", "whom", "whose",
         }
 
     def tokenize(self, text: str) -> set:

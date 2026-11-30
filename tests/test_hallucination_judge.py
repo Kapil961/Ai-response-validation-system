@@ -133,3 +133,35 @@ def test_sentence_initial_gerunds_are_not_detected_as_named_entities():
             claim,
             source
         ) == []
+
+def test_unsupported_numeric_detail_is_detected():
+    judge = HallucinationJudge()
+
+    result = judge.evaluate(
+        response="Mumtaz Mahal died in 1631.",
+        source_document=(
+            "Mughal Emperor Shah Jahan commissioned "
+            "the Taj Mahal in memory of Mumtaz Mahal."
+        )
+    )
+
+    claim = result["claims"][0]
+
+    assert claim["classification"] == "potentially_unsupported"
+    assert claim["unsupported_numeric_details"] == ["1631"]
+
+
+def test_supported_numeric_detail_is_not_flagged():
+    judge = HallucinationJudge()
+
+    result = judge.evaluate(
+        response="Construction began around 1632.",
+        source_document=(
+            "Construction of the Taj Mahal began around 1632."
+        )
+    )
+
+    claim = result["claims"][0]
+
+    assert claim["classification"] == "supported"
+    assert claim["unsupported_numeric_details"] == []

@@ -30,7 +30,8 @@ class RelevanceJudge:
             "how", "why", "when", "where", "does",
             "do", "can", "could", "would", "should",
             "explain", "describe", "tell", "me", "about",
-            "please", "give", "provide"
+            "please", "give", "provide",
+            "who", "whom", "whose",
         }
 
     def tokenize(self, text: str) -> set:
