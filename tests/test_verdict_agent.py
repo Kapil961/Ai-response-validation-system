@@ -8,7 +8,7 @@ def make_results(score):
             judge_name=name,
             score=score,
             passed=score >= 70,
-            explanation="Test evaluation",
+            explanation=f"{name} test evaluation.",
         )
         for name in [
             "relevance",
@@ -27,12 +27,12 @@ def test_verdict_agent_pass():
     assert result["verdict"] == "PASS"
 
 
-def test_verdict_agent_review():
+def test_verdict_agent_needs_improvement():
     agent = VerdictAgent()
     result = agent.evaluate(make_results(70))
 
     assert result["overall_score"] == 70
-    assert result["verdict"] == "REVIEW"
+    assert result["verdict"] == "NEEDS_IMPROVEMENT"
 
 
 def test_verdict_agent_fail():
@@ -59,7 +59,8 @@ def test_verdict_agent_missing_evidence():
 
     assert result["overall_score"] == 90
     assert result["verdict"] == "PASS"
-    assert "accuracy" in result["summary"]
+    assert "accuracy" in result["summary"].lower()
+    assert "insufficient evidence" in result["summary"].lower()
 
 
 def test_verdict_agent_no_evidence():
@@ -85,3 +86,43 @@ def test_verdict_agent_no_evidence():
 
     assert result["overall_score"] == 0
     assert result["verdict"] == "INSUFFICIENT_EVIDENCE"
+
+
+def test_verdict_agent_includes_dimension_explanations():
+    agent = VerdictAgent()
+    results = make_results(90)
+
+    result = agent.evaluate(results)
+
+    for name in [
+        "relevance",
+        "accuracy",
+        "faithfulness",
+        "completeness",
+    ]:
+        assert name.capitalize() in result["summary"]
+        assert f"{name} test evaluation." in result["summary"]
+
+
+def test_verdict_agent_uses_weighted_scores():
+    agent = VerdictAgent()
+    results = make_results(100)
+
+    results["relevance"] = JudgeResult(
+        judge_name="Relevance Judge",
+        score=50,
+        passed=False,
+        explanation="Some concepts are missing.",
+    )
+
+    result = agent.evaluate(results)
+
+    expected_score = (
+        50 * 0.20
+        + 100 * 0.30
+        + 100 * 0.30
+        + 100 * 0.20
+    )
+
+    assert result["overall_score"] == expected_score
+    assert result["verdict"] == "PASS"

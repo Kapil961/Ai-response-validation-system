@@ -107,3 +107,44 @@ def test_lexical_fallback_without_embedding_model():
     assert result["score"] == 100.0
     assert result["passed"] is True
     assert "lexical matching only" in result["explanation"]
+
+
+def test_missing_concepts_include_specific_reasons():
+    judge = CompletenessJudge()
+
+    result = judge.evaluate(
+        question="Explain machine learning, its types, and applications.",
+        response="Machine learning enables computers to learn patterns from data."
+    )
+
+    reasons = result["missing_concept_reasons"]
+
+    assert "types" in reasons
+    assert "applications" in reasons
+
+    assert reasons["types"]
+    assert reasons["applications"]
+
+def test_multi_part_question_identifies_missing_aspect():
+    judge = CompletenessJudge()
+
+    result = judge.evaluate(
+        question=(
+            "Who built the Taj Mahal, "
+            "and why was it constructed?"
+        ),
+        response=(
+            "The Taj Mahal was built by Shah Jahan."
+        )
+    )
+
+    assert len(result["expected_aspects"]) == 2
+
+    assert len(result["covered_aspects"]) == 1
+
+    assert len(result["missing_aspects"]) == 1
+
+    assert any(
+        "why" in aspect.lower()
+        for aspect in result["missing_aspects"]
+    )
