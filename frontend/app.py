@@ -3,9 +3,9 @@ import io
 
 import requests
 import streamlit as st
-
+from dashboard import show_evaluation_dashboard
 API_URL = "http://127.0.0.1:8000/api/v1/submissions"
-
+BATCH_HISTORY_URL = "http://127.0.0.1:8000/api/v1/batches"
 st.set_page_config(
 
     page_title="AI Response Validation System",
@@ -803,6 +803,9 @@ if uploaded_csv is not None and batch_rows and not batch_parse_error:
             result_record = {
                 "csv_row": row["row_number"],
                 "question": row["question"],
+                "ai_response": row["ai_response"],
+                "reference_answer": row["reference_answer"],
+                "source_document": row["source_document"],
                 "verdict": "NOT_EVALUATED",
                 "overall_score": None,
                 "relevance_score": None,
@@ -811,6 +814,7 @@ if uploaded_csv is not None and batch_rows and not batch_parse_error:
                 "completeness_score": None,
                 "status": "FAILED",
                 "error": "",
+                "evaluation_json": None,
             }
 
             question_text = row["question"]
@@ -845,6 +849,7 @@ if uploaded_csv is not None and batch_rows and not batch_parse_error:
                     api_response.raise_for_status()
                     api_data = api_response.json()
                     evaluation = api_data.get("result", {})
+                    result_record["evaluation_json"] = evaluation
 
                     if not isinstance(evaluation, dict) or not evaluation:
                         raise ValueError(
@@ -880,7 +885,34 @@ if uploaded_csv is not None and batch_rows and not batch_parse_error:
 
             batch_results.append(result_record)
             progress_bar.progress(index / len(batch_rows))
+        # Save completed batch to persistent SQLite history.
+        try:
+            history_response = requests.post(
+                BATCH_HISTORY_URL,
+                json={
+                    "filename": uploaded_csv.name,
+                    "results": batch_results,
+                },
+                timeout=60,
+            )
 
+            history_response.raise_for_status()
+
+            history_data = history_response.json()
+
+            st.session_state["batch_history_id"] = (
+                history_data.get("batch_id")
+            )
+
+            st.success(
+                "Batch results successfully saved to evaluation history."
+            )
+
+        except requests.exceptions.RequestException as error:
+            st.warning(
+                f"Batch evaluation completed, but history could not "
+                f"be saved: {error}"
+            )
         st.session_state["batch_evaluation_results"] = batch_results
         st.session_state["batch_evaluation_filename"] = uploaded_csv.name
         progress_text.success("Batch evaluation finished.")

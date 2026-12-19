@@ -38,3 +38,10 @@ venv-embeddings/
 
 # Keep vector store implementation; exclude generated indexes
 !rag/vector_store/numpy_vector_store.py
+
+# Generated evaluation data and reports
+data/*.db
+data/reports/*.pdf
+
+# Backup files
+*.backup
